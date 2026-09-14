@@ -48,4 +48,4 @@ MonoBehaviour:
   priority: 0
   blendDistance: 0
   weight: 1
-  sharedProfile: {fileID: 11400000, guid: 2259700ff442b4e44a8066336f75ccff, type: 2}
+  sharedProfile: {fileID: 11400000, guid: 07777aea86c13c044bbc97436ed028dd, type: 2}

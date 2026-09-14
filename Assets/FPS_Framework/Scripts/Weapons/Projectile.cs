@@ -10,7 +10,7 @@ public class Projectile : MonoBehaviour
     [Tooltip("After how long time should the bullet prefab be destroyed?")]
     public float lifeTime = 10f;
     public bool destroyOnImpact = true;
-    
+
     [Header("Hit Detection")]
     [Tooltip("Use continuous collision detection for fast projectiles")]
     [SerializeField] private bool useContinuousCollision = true;
@@ -24,32 +24,32 @@ public class Projectile : MonoBehaviour
     [Header("Impact particle effects")]
     public Transform[] concreteImpactPrefabs;
     public Transform[] bloodImpactPrefabs;
-    
+
     [Header("Ragdoll Integration")]
     [SerializeField] private float impactForce = 100f;
-    
+
     [Header("Debug")]
     [SerializeField] private bool debugHitDetection = false;
-    
+
     // Raycast hit detection variables
     private Vector3 lastPosition;
     private bool hasHit = false;
     private bool isDestroying = false;
-    
+
     void Awake()
     {
         rigidBody = GetComponent<Rigidbody>();
-        
+
         // Setup collision detection mode for fast projectiles
         if (useContinuousCollision)
         {
             rigidBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         }
-        
+
         StartCoroutine(DestroyAfter());
         lastPosition = transform.position;
     }
-    
+
     void FixedUpdate()
     {
         // Raycast-based hit detection for very fast projectiles
@@ -61,48 +61,48 @@ public class Projectile : MonoBehaviour
                 RaycastHitDetection();
             }
         }
-        
+
         lastPosition = transform.position;
     }
-    
+
     private void RaycastHitDetection()
     {
         Vector3 direction = transform.position - lastPosition;
         float distance = direction.magnitude;
-        
+
         if (distance > 0.01f) // Only check if we've moved enough
         {
             Ray ray = new Ray(lastPosition, direction.normalized);
-            RaycastHit[] hits = Physics.RaycastAll(ray, distance, hitLayers);
-            
+            RaycastHit[] hits = Physics.RaycastAll(ray, distance, hitLayers, QueryTriggerInteraction.Ignore);
+
             if (debugHitDetection)
             {
                 Debug.DrawRay(lastPosition, direction, Color.yellow, 0.1f);
                 Debug.Log($"Raycast hit detection: {hits.Length} hits found");
             }
-            
+
             // Sort hits by distance to process closest first
             System.Array.Sort(hits, (hit1, hit2) => hit1.distance.CompareTo(hit2.distance));
-            
+
             foreach (RaycastHit hit in hits)
             {
                 // Skip if hit our owner
                 if (hit.collider.gameObject == myOwner)
                     continue;
-                    
+
                 // Skip if hit owner's children
                 if (myOwner != null && hit.collider.transform.IsChildOf(myOwner.transform))
                     continue;
-                    
+
                 // Skip other projectiles
                 if (hit.collider.GetComponent<Projectile>() != null)
                     continue;
-                
+
                 if (debugHitDetection)
                 {
                     Debug.Log($"Raycast hit: {hit.collider.name} with tag {hit.collider.tag}");
                 }
-                
+
                 // Process the hit
                 ProcessHit(hit.collider, hit.point, hit.normal);
                 return;
@@ -113,12 +113,12 @@ public class Projectile : MonoBehaviour
     private void OnCollisionEnter(Collision collision)
     {
         if (hasHit || isDestroying) return; // Prevent multiple hits
-        
+
         if (collision.gameObject.GetComponent<Projectile>() != null)
             return;
         if (collision.gameObject == myOwner)
             return;
-        
+
         // Skip if hit owner's children
         if (myOwner != null && collision.transform.IsChildOf(myOwner.transform))
             return;
@@ -131,7 +131,7 @@ public class Projectile : MonoBehaviour
         // IMMEDIATELY mark as hit and destroying to prevent bouncing
         hasHit = true;
         isDestroying = true;
-        
+
         // Stop the projectile immediately
         if (rigidBody != null)
         {
@@ -139,7 +139,7 @@ public class Projectile : MonoBehaviour
             rigidBody.angularVelocity = Vector3.zero;
             rigidBody.isKinematic = true;
         }
-        
+
         // Disable the collider to prevent further collisions
         Collider projectileCollider = GetComponent<Collider>();
         if (projectileCollider != null)
@@ -150,24 +150,24 @@ public class Projectile : MonoBehaviour
         // Process the hit
         Vector3 hitPoint = collision.contacts.Length > 0 ? collision.contacts[0].point : transform.position;
         Vector3 hitNormal = collision.contacts.Length > 0 ? collision.contacts[0].normal : -transform.forward;
-        
+
         ProcessHit(collision.collider, hitPoint, hitNormal);
     }
-    
+
     private void ProcessHit(Collider hitCollider, Vector3 hitPoint, Vector3 hitNormal)
     {
         if (debugHitDetection)
         {
             Debug.Log($"Processing hit on: {hitCollider.name} with tag: {hitCollider.tag}");
         }
-        
+
         // Calculate impact information for ragdoll
         Vector3 impactDirection = rigidBody.linearVelocity.normalized;
         if (impactDirection == Vector3.zero)
         {
             impactDirection = transform.forward;
         }
-        
+
         float calculatedForce = impactForce;
 
         // Handle different surface types
@@ -183,7 +183,7 @@ public class Projectile : MonoBehaviour
             {
                 enemy = hitCollider.GetComponentInParent<Enemy>();
             }
-            
+
             // If no Enemy component found, try Zombie component
             Zombie zombie = null;
             if (enemy == null)
@@ -194,23 +194,23 @@ public class Projectile : MonoBehaviour
                     zombie = hitCollider.GetComponentInParent<Zombie>();
                 }
             }
-            
+
             if (enemy != null)
             {
                 if (debugHitDetection)
                 {
                     Debug.Log($"Hit enemy: {enemy.name}, Is dead: {enemy.IsDead()}");
                 }
-                
+
                 // Only process hit if enemy is not already dead
                 if (!enemy.IsDead())
                 {
                     // Find the closest point on the character mesh for impact effect
                     Vector3 meshHitPoint = GetMeshSurfacePoint(enemy.gameObject, hitPoint);
-                    
+
                     enemy.RegisterProjectileHit(impactDirection, calculatedForce, hitPoint);
                     enemy.GetShot();
-                    
+
                     // Spawn impact effect on the mesh surface
                     SpawnBloodEffect(meshHitPoint, -impactDirection);
                 }
@@ -221,16 +221,16 @@ public class Projectile : MonoBehaviour
                 {
                     Debug.Log($"Hit zombie: {zombie.name}, Is dead: {zombie.IsDead()}");
                 }
-                
+
                 // Only process hit if zombie is not already dead
                 if (!zombie.IsDead())
                 {
                     // Find the closest point on the character mesh for impact effect
                     Vector3 meshHitPoint = GetMeshSurfacePoint(zombie.gameObject, hitPoint);
-                    
+
                     zombie.RegisterProjectileHit(impactDirection, calculatedForce, hitPoint);
                     zombie.GetShot();
-                    
+
                     // Spawn impact effect on the mesh surface
                     SpawnBloodEffect(meshHitPoint, -impactDirection);
                 }
@@ -249,18 +249,18 @@ public class Projectile : MonoBehaviour
             {
                 player = hitCollider.GetComponentInParent<Character>();
             }
-            
+
             if (player != null)
             {
                 if (debugHitDetection)
                 {
                     Debug.Log($"Hit player: {player.name}");
                 }
-                
+
                 // Apply simple damage
                 int damage = 15; // Fixed damage value
                 player.ChangeCurrentHealth(-damage);
-                
+
                 // Spawn blood effect on player hit
                 SpawnBloodEffect(hitPoint, -impactDirection);
             }
@@ -281,7 +281,7 @@ public class Projectile : MonoBehaviour
             Destroy(gameObject, 0.01f);
         }
     }
-    
+
     private void SpawnBloodEffect(Vector3 position, Vector3 normal)
     {
         if (bloodImpactPrefabs != null && bloodImpactPrefabs.Length > 0)
@@ -290,14 +290,14 @@ public class Projectile : MonoBehaviour
             if (effectPrefab != null)
             {
                 GameObject effect = Instantiate(effectPrefab.gameObject, position, Quaternion.LookRotation(normal));
-                
+
                 // Auto-destroy impact effect after some time
                 ParticleDeath particleDeath = effect.GetComponent<ParticleDeath>();
                 if (particleDeath == null)
                 {
                     effect.AddComponent<ParticleDeath>();
                 }
-                
+
                 if (debugHitDetection)
                 {
                     Debug.Log($"Spawned blood effect at {position}");
@@ -308,14 +308,14 @@ public class Projectile : MonoBehaviour
         {
             // Fallback to concrete effects if no blood effects assigned
             SpawnImpactEffect(position, normal);
-            
+
             if (debugHitDetection)
             {
                 Debug.LogWarning("No blood impact prefabs assigned, using concrete effects as fallback");
             }
         }
     }
-    
+
     private Vector3 GetMeshSurfacePoint(GameObject targetObject, Vector3 hitPoint)
     {
         // Find the main character mesh renderer
@@ -334,7 +334,7 @@ public class Projectile : MonoBehaviour
             // For skinned mesh, get the closest point on the bounds
             return meshRenderer.bounds.ClosestPoint(hitPoint);
         }
-        
+
         // Fallback to original hit point if no mesh found
         return hitPoint;
     }
@@ -342,16 +342,16 @@ public class Projectile : MonoBehaviour
     public void SetData(GameObject owner, float projectileForce)
     {
         myOwner = owner;
-        
+
         if (debugHitDetection)
         {
             Debug.Log($"Projectile owner set to: {owner.name}, Force: {projectileForce}");
         }
-        
+
         // Disable colliding with my owner and all its children
         Collider[] ownerColliders = myOwner.GetComponentsInChildren<Collider>();
         Collider projectileCollider = GetComponent<Collider>();
-        
+
         foreach (Collider col in ownerColliders)
         {
             if (col != null && projectileCollider != null)
@@ -362,7 +362,7 @@ public class Projectile : MonoBehaviour
 
         // Set velocity
         rigidBody.linearVelocity = transform.forward * projectileForce;
-        
+
         if (debugHitDetection)
         {
             Debug.Log($"Projectile velocity set to: {rigidBody.linearVelocity.magnitude:F2} m/s");
@@ -377,18 +377,18 @@ public class Projectile : MonoBehaviour
             DestroyProjectile();
         }
     }
-    
+
     private void DestroyProjectile()
     {
         if (isDestroying) return; // Prevent multiple destruction calls
-        
+
         isDestroying = true;
-        
+
         if (debugHitDetection)
         {
             Debug.Log($"Destroying projectile: {gameObject.name}");
         }
-        
+
         // Stop all physics immediately
         if (rigidBody != null)
         {
@@ -396,20 +396,20 @@ public class Projectile : MonoBehaviour
             rigidBody.angularVelocity = Vector3.zero;
             rigidBody.isKinematic = true;
         }
-        
+
         // Disable collider to prevent further hits
         Collider projectileCollider = GetComponent<Collider>();
         if (projectileCollider != null)
         {
             projectileCollider.enabled = false;
         }
-        
+
         if (gameObject != null)
         {
             Destroy(gameObject);
         }
     }
-    
+
     private void SpawnImpactEffect(Vector3 position, Vector3 normal)
     {
         if (concreteImpactPrefabs != null && concreteImpactPrefabs.Length > 0)
@@ -418,7 +418,7 @@ public class Projectile : MonoBehaviour
             if (effectPrefab != null)
             {
                 GameObject effect = Instantiate(effectPrefab.gameObject, position, Quaternion.LookRotation(normal));
-                
+
                 // Auto-destroy impact effect after some time
                 ParticleDeath particleDeath = effect.GetComponent<ParticleDeath>();
                 if (particleDeath == null)
